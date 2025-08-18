@@ -17,29 +17,44 @@ function isValidUrl(str) {
 function mockCheckExistence(url) {
   return new Promise(resolve => {
     setTimeout(() => {
-      const exists = Math.random() > 0.3;      
+      const exists = Math.random() > 0.3;
       const type = exists && Math.random() > 0.5 ? 'file' : 'folder';
       resolve({ exists, type });
     }, 300);
   });
 }
 
-// Throttle helper
+// Throttle but also run the last call after delay
 function throttle(fn, delay) {
-  let lastCall = 0;
-  return function(...args) {
-    const now = Date.now();
-    if (now - lastCall >= delay) {
-      lastCall = now;
-      fn(...args);
+  let timeoutId;
+  let lastArgs;
+
+  return function (...args) {
+    lastArgs = args;
+
+    if (!timeoutId) {
+      fn(...lastArgs);
+      timeoutId = setTimeout(() => {
+        if (lastArgs) {
+          fn(...lastArgs);
+          lastArgs = null;
+        }
+        timeoutId = null;
+      }, delay);
     }
   };
 }
 
-//  Wire up input event with throttled existence check
+// To avoid showing old results when input changed
+let latestCheckId = 0;
+
 const throttledCheck = throttle(url => {
-  existenceStatusEl.textContent = 'Checking…';
+  const checkId = ++latestCheckId;
+  existenceStatusEl.textContent = 'Checking...';
+
   mockCheckExistence(url).then(({ exists, type }) => {
+    if (checkId !== latestCheckId) return; // ignore outdated response
+
     existenceStatusEl.textContent = exists
       ? `✅ Exists (${type})`
       : '❌ Does not exist';
@@ -48,6 +63,10 @@ const throttledCheck = throttle(url => {
 
 inputEl.addEventListener('input', () => {
   const url = inputEl.value.trim();
+
+  // bump id so old requests don't update anymore
+  latestCheckId++;
+
   if (isValidUrl(url)) {
     formatStatusEl.textContent = '✅ Format OK';
     throttledCheck(url);
